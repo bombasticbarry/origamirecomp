@@ -24,10 +24,16 @@ int g_start_screen;  // runtime/ui/launcher.mm: the start screen is up - before 
 // stages, map/battle/Btl_*: a field map's are read as it loads, before any battle.) Each change is a [state] line.
 static char g_area[2][96] = {"-", "-"};
 static _Atomic int g_area_cur;
+static _Atomic bool g_area_in;  // a map has been entered since the game booted
 const char *game_level_name(void) { return g_area[g_area_cur]; }
+// The same for the Discord status: "-" again after a reboot (the save sync still wants the last one then, as it
+// uploads what was saved there)
+const char *game_map_now(void) { return g_area_in ? g_area[g_area_cur] : "-"; }
 
 void game_romfs_read(const char *path) {
     char name[64] = "";
+    extern void presence_romfs_read(const char *path);  // runtime/hle/presence.c: the places' names
+    presence_romfs_read(path);
     if (strncmp(path, "map/field/", 10)) return;
     const char *p = path + 10;
     size_t n = strcspn(p, "/.");
@@ -37,11 +43,19 @@ void game_romfs_read(const char *path) {
     char now[96];
     snprintf(now, sizeof now, "%s", name);
     int cur = g_area_cur;
-    if (!strcmp(g_area[cur], now)) return;
+    if (g_area_in && !strcmp(g_area[cur], now)) return;
     snprintf(g_area[!cur], sizeof g_area[0], "%s", now);
     g_area_cur = !cur;
+    g_area_in = true;
     LOG("[state] area %s\n", now);
 }
+
+// A battle is going (the game's pause flags, [main + 0x184a0d8], bit 6: game_ui_menu), as of the last frame presented:
+// for the Discord status' thread (runtime/hle/presence.c), which reads none of the game's memory itself
+static _Atomic bool g_battle;
+bool game_in_battle(void) { return g_battle; }
+
+RT_ON_RESET(area_reset) { g_area_in = false, g_battle = false; }  // (reboot: Quit to Start Screen)
 
 // Frame rate (Video tab "Frame rate", LARECOMP_FPS): the game's frames per second - 30, its own; 60 (rt_mod
 // MOD_FPS60: the game presents every vsync and steps its world one 60 Hz vsync a frame); 90, 120 or 144 (MOD_FPS_FREE
@@ -576,6 +590,7 @@ void game_pace_present(int interval) {
     cheats_frame();
     motion_option_frame();
     ui_side_pieces_frame();
+    g_battle = (*(volatile uint32_t *)(uintptr_t)(MAIN_BASE + 0x184a0d8) & 0x40) != 0;
     {   // (test) LARECOMP_MEMSCAN: runtime/hle/memscan.c
         extern void memscan_frame(uint64_t);
         extern uint64_t renderer_present_count(void);

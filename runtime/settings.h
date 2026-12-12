@@ -193,8 +193,8 @@ typedef struct {
     bool check_updates;  // the start screen asks GitHub for a newer release (runtime/update.c; Settings > Prelaunch)
     bool setup_all_cores;  // setup compiles the game code on every processor core (on by default); off: half of them,
                            // slower but easier on CPUs that fail under full load (launcher.mm build_game_code)
-    bool discord;        // the Discord app on this computer shows the game on the player's profile: the world, the item
-                         // percentage, the time played (runtime/discord.c; Gameplay tab "Discord status", issue #96)
+    bool discord;        // the Discord app on this computer shows the game on the player's profile: the place, battles,
+                         // the time played (runtime/discord.c; Gameplay tab "Discord status")
     bool achievements;   // achievements are earned in play, each with its popup (runtime/hle/achievements.c; the
                          // Achievements tab). Off by default: nothing pops up over the game until it's turned on
     bool completion_hidden;  // the Completion tab's counts hidden, for players who'd rather not see them (issue #101)

@@ -63,6 +63,8 @@ screen).
 - Saves from an emulator or a Switch: **Settings > Prelaunch > Import a save** on the start screen lists the saves
   your emulators keep on this computer
 - Shader pre-load: the shaders you've seen built on the start screen, so nothing hitches the first time it's drawn
+- Discord status: your Discord profile shows that you're playing, the place Mario is in, battles, and how long you've
+  played, when the Discord app is running on the same computer (Gameplay tab: Discord status; on by default)
 - Report bugs from inside OrigamiRecomp (F1 menu, or Settings on the start screen: Report a bug)
 
 ## Requirements
