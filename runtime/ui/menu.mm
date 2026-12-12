@@ -912,6 +912,17 @@ static void tab_gameplay_origami(void) {
             settings_save();
         }
     }
+#ifndef __ANDROID__
+    opt_section("Discord");
+    {   // runtime/discord.c
+        char d[700];
+        snprintf(d, sizeof d, "Your Discord profile shows that you're playing, the place Mario is in, whether he's in "
+                              "a battle, and how long you've played.\n\nNeeds the Discord app running on this "
+                              "computer: OrigamiRecomp tells it, and nothing else. Turning this off clears it at "
+                              "once.\n\n%s", discord_status_text());
+        if (opt_toggle("Discord status", &g_settings.discord, true, d)) settings_save();
+    }
+#endif
     opt_end();
 }
 static void cheat_files_section(void);
