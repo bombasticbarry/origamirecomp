@@ -158,6 +158,12 @@ float rt_loop_steps(uint64_t key, float step) {
     return rt_mod(MOD_FPS_FREE) ? (float)rt_whole_steps(key, step) : step;
 }
 
+// The step as a 30 FPS frame has it, for a distance per frame (tools/patches.py CONFETTI_STEP_READ)
+float rt_step_at_30(float step) {
+    float scaled = step * (float)game_frame_rate() / 30.0f;
+    return scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
+}
+
 // The same for a step handed to an animation (tools/patches.py WHOLE_STEP_ARGS: the battle's action list sliding in),
 // added up per animation (obj) instead of per clock: a table of the animations stepped lately (each frame's first call
 // adds that frame's step; another call in the same frame gets the same whole steps). An animation not stepped for 10 s
