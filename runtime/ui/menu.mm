@@ -659,6 +659,14 @@ static void tab_display(void) {
                        "Not used on integrated graphics (the Steam Deck's).", false))
             g_settings.fine_lighting = i == 2 ? 3 : i == 1 ? 2 : 0;
     }
+    {   // (runtime/nvn/vulkan/textures.c shadow_map_factor)
+        static const char *const shadows[] = {"Original", "High"};
+        opt_choice("Shadow detail", &g_settings.shadow_quality, shadows, 2, 0,
+                   "High draws the shadows into maps four times as detailed each way, so shadows that shimmer or "
+                   "flicker as things move (the bridge north of Toad Town) hold steady. Most scenes look the same. "
+                   "Takes 500 to 750 MB more graphics card memory and a little of its time. Not used on integrated "
+                   "graphics (the Steam Deck's).", false);
+    }
     // NVIDIA DLSS (runtime/nvn/dlss.h): offered when origamirecomp_ngx.dll is next to the executable (Windows) or it was
     // built in (Linux); it takes over from the upscaler and anti-aliasing below, which stay for when it can't run
     bool dl_on = false;

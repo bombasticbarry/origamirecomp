@@ -270,7 +270,7 @@ void settings_load(void) {
         else if (!strcmp(key, "fine_lighting")) {
             int v = atoi(val);  // (1: an older build's "on", its 2 a side)
             g_settings.fine_lighting = v <= 0 ? 0 : v >= 3 ? 3 : 2;
-        }
+        } else if (!strcmp(key, "shadow_quality")) g_settings.shadow_quality = atoi(val) > 0;
         else if (!strcmp(key, "texture_mods")) g_settings.texture_mods = atoi(val) != 0;
         else if (!strcmp(key, "dump_textures")) g_settings.dump_textures = atoi(val) != 0;
         else if (!strcmp(key, "mods_order")) snprintf(g_settings.mods_order, sizeof g_settings.mods_order, "%s", val);
@@ -466,7 +466,7 @@ static void write_settings(void *o) {
     }
     put(o, "preload_shaders = %d\n", g_settings.preload_shaders);
     put(o, "switch_mode = %s\n", g_settings.handheld ? "handheld" : "tv");
-    put(o, "fine_lighting = %d\n", g_settings.fine_lighting);
+    put(o, "fine_lighting = %d\nshadow_quality = %d\n", g_settings.fine_lighting, g_settings.shadow_quality);
     put(o, "texture_mods = %d\ndump_textures = %d\n", g_settings.texture_mods, g_settings.dump_textures);
     if (g_settings.mods_order[0]) put(o, "mods_order = %s\n", g_settings.mods_order);
     if (g_settings.mods_disabled[0]) put(o, "mods_disabled = %s\n", g_settings.mods_disabled);

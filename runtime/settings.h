@@ -123,6 +123,8 @@ typedef struct {
     int fine_lighting;   // Video: the lighting worked out this many times a side of each of the game's pixels - 0
                          // off (once), 2 or 3 - as far as the resolution has pixels for (runtime/nvn/vulkan/exec.c
                          // compute_runs_per_side). Saved as the number; 1, an older build's "on", reads as 2
+    int shadow_quality;  // Video: 0 the game's shadow maps, 1 (High) four times as fine each way
+                         // (runtime/nvn/vulkan/textures.c shadow_map_factor)
     bool preload_shaders;  // the start screen builds every shader recorded so far before PLAY (runtime/nvn/vulkan/exec.c
                            // vk_preload_start): nothing seen before pops in when it's first drawn in a session
     bool texture_mods;   // the game's textures replaced by the files in mods/ (runtime/nvn/vulkan/texmods.c), from start
