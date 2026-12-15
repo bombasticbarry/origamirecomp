@@ -29,12 +29,14 @@ screen).
 ## Features
 
 - 30 (the original), 60, 90, 120 or 144 frames per second, with the game's timers, battle rings and scripted events
-  running at their own speed at every rate; V-Sync on or off
+  running at their own speed at every rate, and at full speed when your PC can't keep up with 30 or 60; V-Sync on or
+  off
 - Ultrawide and any aspect ratio: the world drawn as wide as the window, the HUD out at the screen's sides (or a 21:9
   frame's, or the 16:9 middle), and the menus and battles laid out for it (21:9 and 32:9)
 - Any resolution up to 4K and beyond (Match display draws the game at your screen's own resolution; 4K, 5K or 8K on a
-  smaller screen is supersampled), its 3D at full size instead of the Switch's stretched 1600 x 900, finer lighting (an
-  option), AMD FSR 1 upscaling, SMAA anti-aliasing, anisotropic texture filtering
+  smaller screen is supersampled), its 3D at full size instead of the Switch's stretched 1600 x 900, finer lighting
+  (Fine lighting: 2x, or 3x for 4K and up), sharper shadows (Shadow detail: High, about 500-750 MB more graphics card
+  memory), AMD FSR 1 upscaling, SMAA anti-aliasing, anisotropic texture filtering
 - Handheld mode (Video tab): the game draws what a Switch draws away from its dock, its 3D at 1152 x 648 and the
   picture at 1280 x 720. Much lighter for the graphics card, and sharper than the docked picture scaled down on a
   720p or 800p screen
