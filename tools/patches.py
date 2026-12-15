@@ -389,3 +389,19 @@ VARIANTS = {
     0x700043eac4: (MOD_FPS_FREE, 0xd503201f),
     0x700043eae0: (MOD_FPS_FREE, 0xd503201f),
 }
+
+# The frame step at 30 and 60 FPS, carried (issue #14): truncated, the vsyncs a late frame took over its whole ones were
+# lost - a frame of 20 ms (1.2 vsyncs) stepped 1, and below 60 FPS at the 60 FPS setting (below 30 at 30) the game ran
+# that much slower: at 50 FPS, 50/60 of its speed. The truncation (`fcvtzs w8, s0`, between the +0.1 and the hold to 2
+# above) goes through runtime/hle/game.c rt_frame_vsyncs, with the frame-step object (x19): still whole vsyncs, what's
+# left over carried into that object's next frame - at 50 FPS steps of 1, 1, 1, 1, 2, as a late frame's on the Switch.
+# Above 60 FPS it's the game's own number (the step the fraction, MOD_FPS_FREE).
+FRAME_VSYNCS = 0x700043eacc
+
+
+def _frame_vsyncs(gen, a):
+    assert gen.word(a) == 0x1e380008, f'{a:#x}: not fcvtzs w8, s0'
+    return '{ extern uint32_t rt_frame_vsyncs(uint64_t, float); c->x[8] = rt_frame_vsyncs(c->x[19], VSF32(0)); }'
+
+
+PATCHES[FRAME_VSYNCS] = _frame_vsyncs
