@@ -648,10 +648,25 @@ static void tab_display(void) {
             else g_settings.res_mode = RES_FIXED, g_settings.res_lines = g_res_lines[ri - 5];
         }
     }
-    opt_toggle("Fine lighting", &g_settings.fine_lighting, true,
-               "Works out the game's lighting at up to twice the Switch's resolution each way, so lit edges follow the "
-               "shapes instead of stepping along in the Switch's larger pixels. Costs some graphics card time above "
-               "900 lines: turn it off if the frame rate drops. Not used on integrated graphics (the Steam Deck's).");
+    {   // (runtime/nvn/vulkan/exec.c compute_runs_per_side: 0 off, 2 or 3 runs a side)
+        static const char *const fines[] = {"Off", "2x", "3x"};
+        int i = g_settings.fine_lighting >= 3 ? 2 : g_settings.fine_lighting >= 2 ? 1 : 0;
+        if (opt_choice("Fine lighting", &i, fines, 3, 1,
+                       "Works out the game's lighting at a finer resolution than the Switch's, so lit edges follow the "
+                       "shapes instead of stepping along in the Switch's larger pixels. 2x: up to twice its resolution "
+                       "each way (1800 lines). 3x: up to three times (2700 lines), for 4K and up - sharper still, and "
+                       "costlier. Both take graphics card time above 900 lines: lower it if the frame rate drops. "
+                       "Not used on integrated graphics (the Steam Deck's).", false))
+            g_settings.fine_lighting = i == 2 ? 3 : i == 1 ? 2 : 0;
+    }
+    {   // (runtime/nvn/vulkan/textures.c shadow_map_factor)
+        static const char *const shadows[] = {"Original", "High"};
+        opt_choice("Shadow detail", &g_settings.shadow_quality, shadows, 2, 0,
+                   "High draws the shadows into maps four times as detailed each way, so shadows that shimmer or "
+                   "flicker as things move (the bridge north of Toad Town) hold steady. Most scenes look the same. "
+                   "Takes 500 to 750 MB more graphics card memory and a little of its time. Not used on integrated "
+                   "graphics (the Steam Deck's).", false);
+    }
     // NVIDIA DLSS (runtime/nvn/dlss.h): offered when origamirecomp_ngx.dll is next to the executable (Windows) or it was
     // built in (Linux); it takes over from the upscaler and anti-aliasing below, which stay for when it can't run
     bool dl_on = false;

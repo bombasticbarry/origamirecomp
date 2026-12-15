@@ -158,10 +158,66 @@ float rt_loop_steps(uint64_t key, float step) {
     return rt_mod(MOD_FPS_FREE) ? (float)rt_whole_steps(key, step) : step;
 }
 
+// The game's frame step at 30 and 60 FPS (tools/patches.py FRAME_VSYNCS): the 60 Hz vsyncs since its last frame as it
+// counts them - plus 0.1, truncated: `counted` is the sum before the truncation - with what the truncation drops
+// carried into the next frame, so a frame rate under the setting keeps the game's speed (issue #14: at the 60 FPS
+// setting, 50 FPS ran the game at 50/60 of it). Whole steps still, at least the game's own (1 at 60, 2 at 30): at 50
+// FPS 1, 1, 1, 1, 2. A frame within a fiftieth of a vsync of whole ones is taken as on time (the pacer's 60.000 Hz
+// against the game's 59.94 Hz vsync would otherwise add up to a step of 2 every 20 s or so), and frames quicker than
+// the least step (the pacer catching up after a late one) are owed back, up to a vsync: the late frame's time isn't
+// counted twice. The game's own number above 60 FPS (its step the fraction) and in fast-forward (its 30 FPS steps, two
+// a frame however soon the frames come). The log's speed is the game's own step (game_pace_present).
+static struct { uint64_t obj; float carry; } g_step_carry[8];  // (each frame-step object its own: rt_frame_vsyncs)
+RT_ON_RESET(step_carry_reset) { memset(g_step_carry, 0, sizeof g_step_carry); }  // (reboot: the objects made again)
+uint32_t rt_frame_vsyncs(uint64_t obj, float counted) {
+    int32_t own = counted != counted ? 0 : counted >= 2147483647.0f ? INT32_MAX : counted <= -2147483648.0f ? INT32_MIN
+                : (int32_t)counted;
+    // (the game's frame-step object, [main + 0x184a020], and any other the function is called for)
+    __typeof__(g_step_carry[0]) *slot = g_step_carry;
+    unsigned i = 0;
+    while (i < 8 && slot[i].obj && slot[i].obj != obj) i++;
+    if (i == 8) return (uint32_t)own;
+    if (!slot[i].obj) {
+        slot[i].obj = obj;
+        LOG("[steps] frame-step object %u at %llx%s\n", i, (unsigned long long)obj,
+            obj == *(volatile uint64_t *)(uintptr_t)(MAIN_BASE + 0x184a020) ? " (the game's)" : "");
+    }
+    float *carry = &slot[i].carry;
+    static int off = -1;  // (test) LARECOMP_NO_STEP_CARRY=1: truncated as the game does, to compare
+    if (off < 0) off = getenv("LARECOMP_NO_STEP_CARRY") != NULL;
+    if (off || g_game_turbo || rt_mod(MOD_FPS_FREE) || !(counted >= 0 && counted < 1000)) {
+        *carry = 0;
+        return (uint32_t)own;
+    }
+    int32_t least = rt_mod(MOD_FPS60) ? 1 : 2;
+    float took = counted - 0.1f, whole = rintf(took);  // (the game's +0.1, [main + 0xb00914])
+    if (fabsf(took - whole) < 0.02f) took = whole;
+    float sum = *carry + took;
+    int32_t steps = (int32_t)floorf(sum + 1e-4f);
+    if (steps < least) steps = least;
+    *carry = fmaxf(sum - (float)steps, -1.0f);
+    if (steps > 8) *carry = 0;  // (a load or a hitch: the game holds its step to a limit, and the time is let go)
+    static bool told;
+    if (steps > (own > least ? own : least) && !told) {
+        told = true;
+        LOG("[steps] a frame took %.2f vsyncs at the %d FPS setting: what the game's whole steps leave over is carried "
+            "into the next frames, so it keeps its speed (LARECOMP_NO_STEP_CARRY=1: not)\n", (double)(counted - 0.1f),
+            least == 1 ? 60 : 30);
+    }
+    return (uint32_t)steps;
+}
+
 // The step as a 30 FPS frame has it, for a distance per frame (tools/patches.py CONFETTI_STEP_READ)
 float rt_step_at_30(float step) {
     float scaled = step * (float)game_frame_rate() / 30.0f;
-    return scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
+    float at_30 = scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
+    static int log = -1, logged;  // (test) LARECOMP_LOG_STEPS=1: the first few, as the vacuum gets them
+    if (log < 0) log = getenv("LARECOMP_LOG_STEPS") != NULL;
+    if (log && logged < 3) {
+        logged++;
+        LOG("[steps] confetti vacuum at %d FPS: step %.3f -> %.3f\n", game_frame_rate(), (double)step, (double)at_30);
+    }
+    return at_30;
 }
 
 // Where an attack screen's enemy name tag goes (tools/patches.py NAME_TAG_STATES, NAME_TAG_STORES). Each frame the game
@@ -172,7 +228,9 @@ static __thread const uint32_t *name_tag_state;  // (the tag being moved: the ga
 void rt_name_tag_state(uint64_t at) { name_tag_state = (const uint32_t *)(uintptr_t)at; }
 float rt_name_tag_x(uint64_t was_at, float now, float slide) {
     const float home = 870.0f, slide_30 = 160.0f;  // (the game's: its rest position, and the slide of a 30 FPS frame)
-    if (*name_tag_state != 1) return now;          // (only a tag sliding in or resting is staggered)
+    static int off = -1;  // (test) LARECOMP_NO_NAME_TAG_FIX=1: the game's own, to compare
+    if (off < 0) off = getenv("LARECOMP_NO_NAME_TAG_FIX") != NULL;
+    if (off || *name_tag_state != 1) return now;   // (only a tag sliding in or resting is staggered)
     float was = *(const float *)(uintptr_t)was_at;
     float stagger = now - fmaxf(was > home ? was - slide : was, home);
     return fmaxf(was - slide + stagger * (slide / slide_30), home + stagger);
@@ -620,13 +678,22 @@ void game_pace_present(int interval) {
     // FPS. Above 60 the game steps its world by the time each frame took, so the frames are paced at that rate.)
     static uint64_t next;
     int fps = game_frame_rate();
+    // The game's frame step as it stepped this frame (the frame-step object [main + 0x184a020] + 0x44, in vsyncs; 0
+    // before it's made): its time, for the log's speed (below; the game's time per real time)
+    float game_step = 0;
+    uint64_t step_obj = *(volatile uint64_t *)(uintptr_t)(MAIN_BASE + 0x184a020);
+    if (step_obj >= HEAP_BASE && step_obj < HEAP_BASE + HEAP_MAX)
+        game_step = *(volatile float *)(uintptr_t)(step_obj + 0x44);
     static int log_steps = -1;  // (test) LARECOMP_LOG_STEPS=1: the game's frame steps (clock 0's, in vsyncs), how even
     if (log_steps < 0) log_steps = getenv("LARECOMP_LOG_STEPS") != NULL;
     if (log_steps) {
-        uint64_t o = *(volatile uint64_t *)(uintptr_t)(MAIN_BASE + 0x184a020);
+        uint64_t o = step_obj;
         if (o >= HEAP_BASE && o < HEAP_BASE + HEAP_MAX) {
             static uint32_t n, off25, off50;
-            static double sum;
+            static double sum, game_sum;
+            static uint64_t ns0;
+            if (!n) ns0 = plat_now_ns();
+            game_sum += game_step;
             static float lo = 1e9f, hi;
             float s = *(volatile float *)(uintptr_t)(o + 0x30), want = 60.0f / (fps > 60 ? fps : 60 / (interval > 0 ? interval : 1));
             n++, sum += s;
@@ -635,9 +702,11 @@ void game_pace_present(int interval) {
             if (s < want * 0.75f || s > want * 1.25f) off25++;
             if (s < want * 0.5f || s > want * 1.5f) off50++;
             if (n == 1200) {
-                LOG("[steps] frame steps: %u, mean %.3f (want %.3f), %.3f to %.3f, %u off by over 25%%, %u by over 50%%\n",
-                    n, sum / n, (double)want, (double)lo, (double)hi, off25, off50);
-                n = off25 = off50 = 0, sum = 0, lo = 1e9f, hi = 0;
+                double secs = (plat_now_ns() - ns0) / 1e9;
+                LOG("[steps] frame steps: %u, mean %.3f (want %.3f), %.3f to %.3f, %u off by over 25%%, %u by over "
+                    "50%%; %.1f frames a second, the game's time %.2f vsyncs a second (59.94: keeping up)\n", n,
+                    sum / n, (double)want, (double)lo, (double)hi, off25, off50, n / secs, game_sum / secs);
+                n = off25 = off50 = 0, sum = game_sum = 0, lo = 1e9f, hi = 0;
             }
         }
     }
@@ -652,7 +721,13 @@ void game_pace_present(int interval) {
     g_blocked_ns += plat_now_ns() - now;
     next += period;
     g_ticks_total++;
-    g_sim_ns += ff ? (uint64_t)(2e9 / 60) : period;  // (the game's time: fast-forward's frames are two vsyncs each)
+    // (the game's time: fast-forward's frames are two vsyncs each; at 30 and 60 FPS the step the game took - more than
+    // a frame's when it ran late, rt_frame_vsyncs - before its step is made, a frame's)
+    bool stepped = fps <= 60 && game_step > 0 && game_step < 100;
+    g_sim_ns += ff ? (uint64_t)(2e9 / 60) : stepped ? (uint64_t)(game_step * 1e9 / 60) : period;
+    static long slow_ms = -1;  // (test) LARECOMP_SLOW_FRAME_MS=<ms>: each frame that much longer (a slow PC)
+    if (slow_ms < 0) slow_ms = getenv("LARECOMP_SLOW_FRAME_MS") ? atol(getenv("LARECOMP_SLOW_FRAME_MS")) : 0;
+    if (slow_ms > 0) plat_sleep_until_ns(plat_now_ns() + (uint64_t)slow_ms * 1000000);
 }
 
 // Cutscene skipping (LARECOMP_SKIP_CINEMATICS): not hooked yet

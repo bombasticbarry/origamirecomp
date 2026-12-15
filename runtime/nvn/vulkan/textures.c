@@ -194,10 +194,29 @@ uint64_t renderer_present_count(void);
 // of the game's size at a time. Scaled, each step skipped texels, so a small bright light's glow broke into a grid
 // of copies (a player's report, 2026-11-13: the frigate's strings of lights at 2160p); at the game's size they're
 // what the Switch draws. (test) LARECOMP_SCALE_SMALL=1: scaled as before.
+// The game's shadow maps: square 32-bit depth targets of 1024, 1536 or 2048. At Shadow detail High (Video tab) drawn
+// four times as fine each way: a moving shadow's edge jumps in steps a quarter as big, so shadows that shimmered or
+// flickered (the bridge north of Toad Town) hold still; 500-750 MB more memory (Overlook Tower 1F at 4K: 735 MB).
+// Always scalable, at 1 when Original, so a change remakes them between frames (vk_textures_rescale) and their texture
+// objects keep sharing one image. Their filters' offsets stay in the game's texels (translate.c texel_step), or the
+// soft edges would narrow. Not on integrated graphics (the Steam Deck's memory). From bombasticbarry's pull request #9
+// (without its blur: discussion #13 measured its cost).
+static bool shadow_map(const NvnTexture *t) {
+    return t->target == 1 && t->format == 0x34 && (t->flags & 8) && t->samples <= 1 && t->width == t->height &&
+           (t->width == 2048 || t->width == 1536 || t->width == 1024);
+}
+static float shadow_map_factor(void) {
+    static float test = -1;  // (test) LARECOMP_SHADOW_SCALE=<n>: that many times each way, whatever the setting
+    if (test < 0) test = getenv("LARECOMP_SHADOW_SCALE") ? fmaxf((float)atof(getenv("LARECOMP_SHADOW_SCALE")), 1) : 0;
+    if (test) return test;
+    return g_settings.shadow_quality && g_vk.props.deviceType != VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 4 : 1;
+}
+
 static bool tex_scalable(const NvnTexture *t) {
     static int no_scale = -1;
     if (no_scale < 0) no_scale = getenv("LARECOMP_NO_SCALE") != NULL;
     if (no_scale) return false;
+    if (shadow_map(t)) return true;
     if (t->target != 1 || t->samples > 1 || !(t->flags & 8) || t->width < 32 || t->height < 16) return false;
     static int small = -1;
     if (small < 0) small = getenv("LARECOMP_SCALE_SMALL") != NULL;
@@ -224,6 +243,7 @@ static float scene_stretch(const NvnTexture *t) {
 
 // A scalable texture's size over the game's
 static void target_scale(const NvnTexture *t, float *sx, float *sy) {
+    if (shadow_map(t)) { *sx = *sy = shadow_map_factor(); return; }
     float k = scene_stretch(t);
     *sx = g_rs_x * k, *sy = g_rs_y * k;
 }

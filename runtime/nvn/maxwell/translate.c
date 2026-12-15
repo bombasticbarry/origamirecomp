@@ -782,8 +782,16 @@ static void glsl_sample(Ctx *c, char *out, int slot, const char *const *co, cons
         if (off) snprintf(xs, sizeof xs, "(%s + float((%s).x) / float(tsize%d(%s).x))", co[0], off, slot, L);
         else snprintf(xs, sizeof xs, "%s", co[0]);
     } else if (n == 2) {
-        if (off) snprintf(xs, sizeof xs, "(vec2(%s, %s) + vec2(%s) / vec2(tsize%d(%s).xy))", co[0], co[1], off, slot, L);
-        else snprintf(xs, sizeof xs, "vec2(%s, %s)", co[0], co[1]);
+        // (offsets in the game's texels on a scaled square texture - a shadow map at Shadow detail High: texel_step)
+        if (off && c->stage != STAGE_GEOMETRY) {
+            c->uses_rscale = true;
+            snprintf(xs, sizeof xs, "(vec2(%s, %s) + vec2(%s) * texel_step(vec2(tsize%d(%s).xy), rscale[%d]))", co[0],
+                     co[1], off, slot, L, slot + 1);
+        } else if (off) {
+            snprintf(xs, sizeof xs, "(vec2(%s, %s) + vec2(%s) / vec2(tsize%d(%s).xy))", co[0], co[1], off, slot, L);
+        } else {
+            snprintf(xs, sizeof xs, "vec2(%s, %s)", co[0], co[1]);
+        }
     } else {
         if (off && !cube) snprintf(xs, sizeof xs, "vec3(vec2(%s, %s) + vec2(%s) / vec2(tsize%d(%s).xy), %s)", co[0], co[1], off, slot, L, co[2]);
         else snprintf(xs, sizeof xs, "vec3(%s, %s, %s)", co[0], co[1], co[2]);  // cube lookups take no offset
@@ -2964,6 +2972,11 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
         sp(&s, "layout(std140, set = %d, binding = 18) uniform RScale { vec4 rscale[%d]; };\n", set,
            key && (key->x_mode & 1) ? 66 : 65);  // ([65]: mirror mode's render target width)
         info->uses_rscale = true;
+        // A sample's texel offset (a filter's taps around one point) counts the game's texels on the square textures
+        // drawn larger - the shadow maps at Shadow detail High (vulkan/textures.c shadow_map): a step of one
+        // of the map's texels would narrow a soft shadow's edge to a quarter. 1 / size elsewhere, as before. From
+        // bombasticbarry's pull request #9.
+        sp(&s, "vec2 texel_step(vec2 size, vec4 s) { return (size.x == size.y ? s.xy : vec2(1.0f)) / size; }\n");
         // rscale[0]: the run's x and y, the runs a side (exec.c dispatch_compute). Drawn smaller than the game's size,
         // the texel read is the one this pixel's result goes to (SUST): read by its middle, the lighting put a pixel's
         // light on its neighbor, and slanted lines came out in steps (below 900 lines; from TTYDRecomp)
