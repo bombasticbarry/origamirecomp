@@ -161,7 +161,14 @@ float rt_loop_steps(uint64_t key, float step) {
 // The step as a 30 FPS frame has it, for a distance per frame (tools/patches.py CONFETTI_STEP_READ)
 float rt_step_at_30(float step) {
     float scaled = step * (float)game_frame_rate() / 30.0f;
-    return scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
+    float at_30 = scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
+    static int log = -1, logged;  // (test) LARECOMP_LOG_STEPS=1: the first few, as the vacuum gets them
+    if (log < 0) log = getenv("LARECOMP_LOG_STEPS") != NULL;
+    if (log && logged < 3) {
+        logged++;
+        LOG("[steps] confetti vacuum at %d FPS: step %.3f -> %.3f\n", game_frame_rate(), (double)step, (double)at_30);
+    }
+    return at_30;
 }
 
 // Where an attack screen's enemy name tag goes (tools/patches.py NAME_TAG_STATES, NAME_TAG_STORES). Each frame the game
@@ -172,7 +179,9 @@ static __thread const uint32_t *name_tag_state;  // (the tag being moved: the ga
 void rt_name_tag_state(uint64_t at) { name_tag_state = (const uint32_t *)(uintptr_t)at; }
 float rt_name_tag_x(uint64_t was_at, float now, float slide) {
     const float home = 870.0f, slide_30 = 160.0f;  // (the game's: its rest position, and the slide of a 30 FPS frame)
-    if (*name_tag_state != 1) return now;          // (only a tag sliding in or resting is staggered)
+    static int off = -1;  // (test) LARECOMP_NO_NAME_TAG_FIX=1: the game's own, to compare
+    if (off < 0) off = getenv("LARECOMP_NO_NAME_TAG_FIX") != NULL;
+    if (off || *name_tag_state != 1) return now;   // (only a tag sliding in or resting is staggered)
     float was = *(const float *)(uintptr_t)was_at;
     float stagger = now - fmaxf(was > home ? was - slide : was, home);
     return fmaxf(was - slide + stagger * (slide / slide_30), home + stagger);
