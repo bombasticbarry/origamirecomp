@@ -239,6 +239,18 @@ def _jump_step(gen, a):
 for _a in JUMP_STEP_READS:
     PATCHES[_a] = _jump_step
 
+# The confetti vacuum (main 0x70007ebdxx) widens its radius by how far Mario moves in a frame (`ldr s0, [x8, #0xa0]`,
+# the step, times his velocity) against a top value for a 30 FPS frame: the step goes through rt_step_at_30.
+CONFETTI_STEP_READ = 0x70007ebe0c
+
+
+def _confetti_step(gen, a):
+    assert gen.word(a) == 0xbd40a100, f'{a:#x}: not ldr s0, [x8, #0xa0]'
+    return _own(gen, a) + ' { extern float rt_step_at_30(float); FP_SETS(0, rt_step_at_30(VSF32(0))); }'
+
+
+PATCHES[CONFETTI_STEP_READ] = _confetti_step
+
 # Scripts' frames above 30 FPS (runtime/hle/game.c rt_script_next_frame): the AngelScript natives as the game
 # registers them (main's tables of declaration + function: e.g. "void next_frame()" at 0x7000afd897 for 0x70005c5db0).
 # next_frame() (0x70005c5db0) takes its script thread's clock's step - `ldr s8, [x8]`, the thread in x22 - and goes on
