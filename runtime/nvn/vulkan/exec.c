@@ -5606,20 +5606,24 @@ static bool wait_built(_Atomic int *state, void *job, int kind);
 // A compute program storing into an image drawn at the output scale (the lighting, 16x16 tiles of the game's pixels)
 // runs once per game pixel, and each result filled that pixel's whole block: lit edges in steps as big as the Switch's
 // pixels, whatever the resolution. It runs this many times a side instead, each run taking its share of every block
-// (rscale[0]: translate.c rsc_run, emit_sust). At most 2 (4 runs in all): 3 would light everything 9 times. 1 at the
-// Switch's own size and below, and on integrated graphics (the Steam Deck: the lighting is its costliest pass). From
-// bombasticbarry's pull request #9. (test) LARECOMP_LIGHT_900P=1: 1.
+// (rscale[0]: translate.c rsc_run, emit_sust). Fine lighting's number a side (Video tab: 2, the default, or 3 - 9 runs,
+// for 4K and up: bombasticbarry's discussion #12 measured it), no more than the block has pixels a side (at 1440 lines,
+// 1.6 times the game's: 2). 1 at the Switch's own size and below, and on integrated graphics (the Steam Deck: the
+// lighting is its costliest pass). From bombasticbarry's pull request #9. (test) LARECOMP_LIGHT_900P=1: 1.
 static uint32_t compute_runs_per_side(const ShaderInfo *si) {
     static int one = -1;
     if (one < 0) one = getenv("LARECOMP_LIGHT_900P") != NULL || g_vk.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
-    if (one || !g_settings.fine_lighting || !si->uses_rscale) return 1;
+    if (one || g_settings.fine_lighting < 2 || !si->uses_rscale) return 1;
     float scale = 1;
     for (int i = 0; i < si->nimg; i++) {
         if (si->img[i].type != TEXTYPE_2D && si->img[i].type != TEXTYPE_2D_ARRAY) continue;
         float sc[2];
         if (image_view(5, &si->img[i], sc)) scale = fmaxf(scale, fmaxf(sc[0], sc[1]));
     }
-    return scale > 1.05f ? 2 : 1;
+    if (scale <= 1.05f) return 1;
+    uint32_t most = (uint32_t)ceilf(scale - 0.05f);
+    uint32_t want = g_settings.fine_lighting > 3 ? 3 : (uint32_t)g_settings.fine_lighting;
+    return want < most ? want : most;
 }
 
 static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {

@@ -120,8 +120,9 @@ typedef struct {
     bool handheld;       // the Switch's mode as the game sees it (runtime/services/am.c): handheld renders the 3D at
                          // 1152 x 648 and the picture at 1280 x 720 - Nintendo's own lighter frame for a Switch away
                          // from its dock; off (TV): docked, 1600 x 900 / 1080p. Saved as switch_mode; applied live
-    bool fine_lighting;  // Video: lighting worked out at up to twice the game's resolution (runtime/nvn/vulkan/exec.c
-                         // compute_runs_per_side)
+    int fine_lighting;   // Video: the lighting worked out this many times a side of each of the game's pixels - 0
+                         // off (once), 2 or 3 - as far as the resolution has pixels for (runtime/nvn/vulkan/exec.c
+                         // compute_runs_per_side). Saved as the number; 1, an older build's "on", reads as 2
     bool preload_shaders;  // the start screen builds every shader recorded so far before PLAY (runtime/nvn/vulkan/exec.c
                            // vk_preload_start): nothing seen before pops in when it's first drawn in a session
     bool texture_mods;   // the game's textures replaced by the files in mods/ (runtime/nvn/vulkan/texmods.c), from start
