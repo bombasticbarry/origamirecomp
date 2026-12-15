@@ -164,6 +164,20 @@ float rt_step_at_30(float step) {
     return scaled <= 2.0f ? scaled : step > 2.0f ? step : 2.0f;  // (fast-forward already steps 2)
 }
 
+// Where an attack screen's enemy name tag goes (tools/patches.py NAME_TAG_STATES, NAME_TAG_STORES). Each frame the game
+// slides the tag toward home by the time passed, then moves it back by its row's whole stagger however short the frame
+// was: above 30 FPS the back rows' tags never arrived. Here the stagger is scaled by the time passed too, giving 30 FPS's
+// motion at any.
+static __thread const uint32_t *name_tag_state;  // (the tag being moved: the game reuses the register before it stores)
+void rt_name_tag_state(uint64_t at) { name_tag_state = (const uint32_t *)(uintptr_t)at; }
+float rt_name_tag_x(uint64_t was_at, float now, float slide) {
+    const float home = 870.0f, slide_30 = 160.0f;  // (the game's: its rest position, and the slide of a 30 FPS frame)
+    if (*name_tag_state != 1) return now;          // (only a tag sliding in or resting is staggered)
+    float was = *(const float *)(uintptr_t)was_at;
+    float stagger = now - fmaxf(was > home ? was - slide : was, home);
+    return fmaxf(was - slide + stagger * (slide / slide_30), home + stagger);
+}
+
 // The same for a step handed to an animation (tools/patches.py WHOLE_STEP_ARGS: the battle's action list sliding in),
 // added up per animation (obj) instead of per clock: a table of the animations stepped lately (each frame's first call
 // adds that frame's step; another call in the same frame gets the same whole steps). An animation not stepped for 10 s

@@ -251,6 +251,33 @@ def _confetti_step(gen, a):
 
 PATCHES[CONFETTI_STEP_READ] = _confetti_step
 
+# The attack screen's enemy name tags (wld::btl::ui::EnemyName), four of them, moved in turn. Each one's read of its state
+# (`ldr w<n>, [x19, #offset]`: here the instruction and the offset) notes where that is, and its store of the new position
+# (`str q0, [x20, #0x30]`) goes through runtime/hle/game.c rt_name_tag_x, with the old position still in memory and the
+# frame's slide in s8. (x19 no longer holds the object at the last tag's store.)
+NAME_TAG_STATES = {0x700074bf5c: (0xb9466a6b, 0x668), 0x700074c0c4: (0xb946d26a, 0x6d0),
+                   0x700074c228: (0xb9473a6a, 0x738), 0x700074c384: (0xb947a26a, 0x7a0)}
+NAME_TAG_STORES = (0x700074c034, 0x700074c198, 0x700074c2f4, 0x700074c458)
+
+
+def _name_tag_state(gen, a):
+    word, offset = NAME_TAG_STATES[a]
+    assert gen.word(a) == word, f'{a:#x}: not ldr of the state at [x19, #{offset:#x}]'
+    return (f'{{ extern void rt_name_tag_state(uint64_t); rt_name_tag_state(c->x[19] + {offset:#x}ull); }} '
+            + _own(gen, a))
+
+
+def _name_tag_store(gen, a):
+    assert gen.word(a) == 0x3d800e80, f'{a:#x}: not str q0, [x20, #0x30]'
+    return ('{ extern float rt_name_tag_x(uint64_t, float, float); '
+            'VSF32(0) = rt_name_tag_x(c->x[20] + 0x30ull, VSF32(0), VSF32(8)); } ' + _own(gen, a))
+
+
+for _a in NAME_TAG_STATES:
+    PATCHES[_a] = _name_tag_state
+for _a in NAME_TAG_STORES:
+    PATCHES[_a] = _name_tag_store
+
 # Scripts' frames above 30 FPS (runtime/hle/game.c rt_script_next_frame): the AngelScript natives as the game
 # registers them (main's tables of declaration + function: e.g. "void next_frame()" at 0x7000afd897 for 0x70005c5db0).
 # next_frame() (0x70005c5db0) takes its script thread's clock's step - `ldr s8, [x8]`, the thread in x22 - and goes on
